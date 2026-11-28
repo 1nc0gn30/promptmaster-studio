@@ -17,9 +17,12 @@ from promptmaster_studio.ui_server import create_server
 @pytest.fixture(scope="module")
 def live_ui_server():
     """Start UI server on an ephemeral loopback port in background thread."""
-    # Find free port or use 8769
+    import socket as _socket
+
     host = "127.0.0.1"
-    port = 8799
+    with _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM) as probe:
+        probe.bind((host, 0))
+        port = probe.getsockname()[1]
     server = create_server(host=host, port=port)
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()

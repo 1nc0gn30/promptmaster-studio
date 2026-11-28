@@ -87,10 +87,127 @@ def _safe_rel(raw: str) -> str:
     return "/".join(parts)
 
 
+_TRUSTED_HOSTS = ("127.0.0.1", "localhost", "::1")
+_MAX_BODY_BYTES = 1_048_576  # 1 MiB cap on JSON request bodies.
+
+
+class _BadRequest(Exception):
+    """Malformed request (bad Content-Length or JSON body) → HTTP 400."""
+
+
+class _BodyTooLarge(Exception):
+    """Oversized request body → HTTP 413."""
+
+
+def _is_trusted_host(value) -> bool:
+    """True only for loopback Host headers (DNS-rebinding guard)."""
+    if not value:
+        return False
+    host = str(value).split("@")[-1].split(",")[0].strip()
+    if host.startswith("["):
+        hostname = host[1:].split("]")[0]
+    else:
+        try:
+            import ipaddress as _ip
+            if _ip.ip_address(host).is_loopback:
+                return True
+        except ValueError:
+            hostname = host.split(":")[0].strip().lower()
+    return hostname in _TRUSTED_HOSTS
+
+
+def _is_local_origin(origin) -> bool:
+    """True for missing Origin or a loopback http(s) origin."""
+    if not origin:
+        return True
+    from urllib.parse import urlparse
+    try:
+        u = urlparse(origin)
+    except Exception:
+        return False
+    return u.scheme in ("http", "https") and (u.hostname or "") in _TRUSTED_HOSTS
+
+
+def _cors_origin(handler) -> str:
+    """Echo the Origin only when it is local; never '*'."""
+    from urllib.parse import urlparse
+    origin = handler.headers.get("Origin", "")
+    if not origin:
+        return "http://127.0.0.1"
+    try:
+        u = urlparse(origin)
+    except Exception:
+        return "http://127.0.0.1"
+    if u.scheme in ("http", "https") and (u.hostname or "") in _TRUSTED_HOSTS:
+        return origin
+    return "http://127.0.0.1"
+
+
 class PromptMasterStudioRequestHandler(BaseHTTPRequestHandler):
     """HTTP request handler implementing REST endpoints and static file serving."""
 
-    server_version = f"PromptMasterStudio/{__version__}"
+    server_version = "PromptMaster"
+    sys_version = ""
+
+    def _deny_non_loopback_host(self) -> bool:
+        """Reject DNS-rebinding style Host headers with 403. True when denied."""
+        if not _is_trusted_host(self.headers.get("Host", "")):
+            self._send_json({"error": "Forbidden: non-loopback Host header"}, status=403)
+            return True
+        return False
+
+    def _send_security_headers(self) -> None:
+        """Loopback-hardened security headers on every response.
+
+        No X-Frame-Options on purpose: it cannot express an allowlist and
+        SAMEORIGIN would break the first-party Studio embed on :3000. The
+        CSP frame-ancestors allowlist below is the enforced policy.
+        """
+        # NOTE: script/style 'unsafe-inline' covers this page's own first-party
+        # init scripts + presentational attributes (audited: no eval, no remote
+        # code, no external fetches — all scripts same-origin). Google Fonts
+        # allowlisted for the Fira Code / Instrument Serif / Plus Jakarta /
+        # Space Grotesk / Syne webfonts.
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "img-src 'self' data: blob:; "
+            "font-src 'self' data: https://fonts.gstatic.com; "
+            "connect-src 'self' http://127.0.0.1:* http://localhost:*; "
+            "frame-ancestors 'self' http://127.0.0.1:3000 http://localhost:3000 http://127.0.0.1:* http://localhost:*; "
+            "base-uri 'self'; "
+            "object-src 'none'"
+        )
+
+    def end_headers(self) -> None:
+        self._send_security_headers()
+        super().end_headers()
+
+    def _read_json_body(self) -> Dict[str, Any]:
+        """Read and parse incoming JSON request body (1 MiB cap; errors raise)."""
+        raw_len = (self.headers.get("Content-Length", "0") or "0").split(",")[0].strip()
+        try:
+            content_len = int(raw_len) if raw_len else 0
+        except ValueError:
+            raise _BadRequest("Invalid Content-Length")
+        if content_len < 0:
+            raise _BadRequest("Invalid Content-Length")
+        if content_len > _MAX_BODY_BYTES:
+            raise _BodyTooLarge("Payload Too Large")
+        if content_len == 0:
+            return {}
+        raw_body = self.rfile.read(content_len).decode("utf-8", errors="replace")
+        if not raw_body.strip():
+            return {}
+        try:
+            data = json.loads(raw_body)
+        except json.JSONDecodeError as e:
+            raise _BadRequest(f"Invalid JSON payload: {e}")
+        return data if isinstance(data, dict) else {}
 
     def __init__(self, *args: Any, public_dir: Optional[Path] = None, **kwargs: Any) -> None:
         if public_dir is not None:
@@ -110,8 +227,9 @@ class PromptMasterStudioRequestHandler(BaseHTTPRequestHandler):
         logger.debug(f"{self.address_string()} - {format % args}")
 
     def _send_cors_headers(self) -> None:
-        """Add permissive CORS headers for local and remote development clients."""
-        self.send_header("Access-Control-Allow-Origin", "*")
+        """Trusted loopback CORS headers (echo only; never '*')."""
+        self.send_header("Access-Control-Allow-Origin", _cors_origin(self))
+        self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS, HEAD")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
 
@@ -140,12 +258,16 @@ class PromptMasterStudioRequestHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         """Handle CORS preflight requests."""
+        if self._deny_non_loopback_host():
+            return
         self.send_response(HTTPStatus.NO_CONTENT)
         self._send_cors_headers()
         self.end_headers()
 
     def do_GET(self) -> None:
         """Handle GET requests for static assets and REST endpoints."""
+        if self._deny_non_loopback_host():
+            return
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
         query_params = urllib.parse.parse_qs(parsed_url.query)
@@ -261,25 +383,24 @@ class PromptMasterStudioRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
-    def _read_json_body(self) -> Dict[str, Any]:
-        """Read and parse incoming JSON request body."""
-        content_length = int(self.headers.get("Content-Length", 0))
-        if content_length <= 0:
-            return {}
-        raw_body = self.rfile.read(content_length).decode("utf-8", errors="replace")
-        if not raw_body.strip():
-            return {}
-        return json.loads(raw_body)
-
     def do_POST(self) -> None:
         """Handle POST REST API requests."""
+        if self._deny_non_loopback_host():
+            return
+        origin = self.headers.get("Origin")
+        if origin and not _is_local_origin(origin):
+            self._send_json({"error": "Forbidden: untrusted Origin header"}, status=403)
+            return
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
 
         try:
             body = self._read_json_body()
-        except json.JSONDecodeError as e:
-            self._send_error_json(f"Malformed JSON body: {str(e)}", status=400)
+        except _BodyTooLarge as e:
+            self._send_error_json(str(e), status=413)
+            return
+        except _BadRequest as e:
+            self._send_error_json(str(e), status=400)
             return
 
         try:
