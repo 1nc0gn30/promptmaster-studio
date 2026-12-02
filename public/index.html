@@ -1357,6 +1357,7 @@
       <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="optimizeModePanels" id="modeOptimizeBtn" onclick="setStudioMode('optimize')">✍️ Optimize Studio</button>
       <button class="tab-btn" role="tab" aria-selected="false" aria-controls="diffModePanel" id="modeDiffBtn" onclick="setStudioMode('diff')">⚖️ Prompt Diff</button>
       <button class="tab-btn" role="tab" aria-selected="false" aria-controls="historyModePanel" id="modeHistoryBtn" onclick="setStudioMode('history')">▣ Version History</button>
+      <button class="tab-btn" id="btn-copy-view" type="button" title="Copy shareable view link" style="border-style:dashed">⧉ Copy View Link</button>
     </div>
         <div class="studio-tools">
           <button class="btn btn-tonal" id="curriculumBtn" onclick="openCurriculumDrawer()">▣ Curriculum</button>
@@ -1753,6 +1754,7 @@
   <div class="toast" id="toast" style="display:none;" aria-hidden="true"></div>
 
   <!-- Script Logic -->
+  <script src="promptmaster_share.js"></script>
   <script>
     let currentTarget = "anthropic_xml";
     let currentOutputView = "optimized";
@@ -3125,6 +3127,51 @@
         showToast(`Rolled back editor to: ${found.label || 'Version'}`);
       }
     }
+
+    // Shareable view links (?mode=). Prefill only — pure client-side view state.
+    function buildPromptLink() {
+      const q = (typeof PromptShare !== 'undefined') ? PromptShare.buildPromptQuery(
+        (typeof currentStudioMode !== 'undefined') ? currentStudioMode : 'optimize'
+      ) : '';
+      return window.location.origin + window.location.pathname + q;
+    }
+    function applyPromptViewFromURL() {
+      if (window.__promptViewConsumed || typeof PromptShare === 'undefined') return;
+      window.__promptViewConsumed = true;
+      const v = PromptShare.parsePromptView(window.location.search || '');
+      if (v && v.mode && typeof setStudioMode === 'function') setStudioMode(v.mode);
+    }
+    function fallbackCopyPromptLink(link, done) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) { /* clipboard unavailable; link still built */ }
+      if (done) done();
+    }
+    const btnCopyView = document.getElementById('btn-copy-view');
+    if (btnCopyView) {
+      btnCopyView.addEventListener('click', () => {
+        const link = buildPromptLink();
+        const done = () => {
+          const orig = btnCopyView.textContent;
+          btnCopyView.textContent = '✓ View link copied';
+          setTimeout(() => { btnCopyView.textContent = orig; }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(link).then(done).catch(() => fallbackCopyPromptLink(link, done));
+        } else {
+          fallbackCopyPromptLink(link, done);
+        }
+      });
+    }
+    try { applyPromptViewFromURL(); } catch (e) { /* default Optimize mode already shown */ }
 
   </script>
 
