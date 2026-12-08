@@ -1,199 +1,86 @@
-# PromptMaster Studio
+<h1 align="center">PromptMaster Studio</h1>
 
-[![CI](https://github.com/1nc0gn30/promptmaster-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/1nc0gn30/promptmaster-studio/actions/workflows/ci.yml)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Dependencies: Zero](https://img.shields.io/badge/dependencies-0-success.svg)](pyproject.toml)
-[![Zoth Studio Dossier](https://img.shields.io/badge/Zoth%20Studio-Dossier-D4AF37.svg)](https://zoth.nullai.tech/tools/promptmaster-studio)
+<p align="center">Local prompt linter, meta-optimizer, verifier, and MCP server using the Python 3.9+ standard library.</p>
 
-Zero-dependency prompt engineering, AST linting, token/cost estimation, adversarial red-teaming, Chain-of-Verification (CoVe), multi-agent society-of-mind debate synthesis, and multi-provider meta-optimization suite built on the Python 3.9+ standard library. Includes a 100% client-side browser workstation served on loopback port `127.0.0.1:8123`, a 23-subcommand CLI (`promptmaster` / `promptmaster-studio`), and a 12-tool JSON-RPC 2.0 Model Context Protocol (MCP) server.
+<p align="center">
+<a href="https://github.com/1nc0gn30/promptmaster-studio/actions/workflows/ci.yml"><img src="https://github.com/1nc0gn30/promptmaster-studio/actions/workflows/ci.yml/badge.svg?style=flat-square" alt="CI" /></a>
+<a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.9%2B-blue?style=flat-square" alt="Python 3.9+" /></a>
+<a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="MIT" /></a>
+<a href="pyproject.toml"><img src="https://img.shields.io/badge/dependencies-0-success?style=flat-square" alt="dependencies: 0" /></a>
+</p>
 
-Engineered by **1nc0gn30** ([@1nc0gn30](https://github.com/1nc0gn30), [1nc0gn30.si](https://1nc0gn30.si)) • **NullAI** ([nullai.tech](https://nullai.tech)).
+| Runtime | Dependencies | Interfaces | Tests |
+| --- | --- | --- | --- |
+| Python 3.9+ (`pyproject.toml`) | None (`dependencies = []`) | CLI · Web UI · MCP stdio | `pytest tests/` (21 files) |
 
----
-
-## Overview
-
-- **Zero Runtime Dependencies**: Pure Python 3.9+ standard-library backend (`promptmaster_studio`) and zero-CDN client-side JavaScript studio (`public/index.html`).
-- **Prompt Linter & Scoring Rubric**: Detects vague directives, ungrounded negative constraints, unclosed template placeholders, and prompt-injection exposure while computing clarity, structure, and security scores (`engine/linter.py`, `engine/v3_enhancements.py`).
-- **Multi-Provider Meta-Optimizer & Migration**: Rewrites raw prompts into Anthropic Claude XML (`<role>`, `<context>`, `<instructions>`, `<constraints>`), OpenAI system/developer chat structures, Google Gemini structured blocks, or explicit Chain-of-Thought pipelines (`engine/meta_optimizer.py`).
-- **Verification & Adversarial Testing**:
-  - **Chain-of-Verification (`cove`)**: Decomposes prompts into a 4-stage baseline, verification-question, independent-fact-check, and final-synthesis pipeline (`engine/cove_and_debate.py`).
-  - **Multi-Agent Debate (`debate`)**: Generates multi-round, 4-persona reasoning ensembles.
-  - **Adversarial Red-Team (`redteam`)**: Evaluates system prompts against common jailbreak and instruction-override vectors (`engine/adversarial_jailbreak.py`).
-- **Diffing, Version History & Context Budgeting**: Structural line/tag diffing (`engine/prompt_diff.py`), version snapshots (`engine/version_history.py`), and token/context-window estimators across major frontier models (`engine/tokenizer_estimator.py`).
-- **100% Free & Open Source**: All optimization modes, linters, templates, curriculum modules, copy/export actions, and MCP tools are unlocked with zero license keys and zero telemetry. Optional community support is available via [Buy Us a Coffee (Stripe)](https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X).
-
----
-
-## Architecture
-
-```mermaid
-flowchart TD
-    subgraph Interfaces["Client & Agent Interfaces"]
-        CLI["CLI (promptmaster / promptmaster-studio)"]
-        Studio["Browser Studio (127.0.0.1:8123)"]
-        MCP["MCP JSON-RPC 2.0 Server (stdio)"]
-    end
-
-    subgraph Engine["PromptMaster Core Engine"]
-        Linter["Prompt Linter & Autofix (linter.py)"]
-        Opt["Meta-Optimizer & Provider Migrator (meta_optimizer.py)"]
-        Tpl["Mustache/Jinja Variable Interpolator (template_engine.py)"]
-        Tok["Token & Context Window Estimator (tokenizer_estimator.py)"]
-        Red["Adversarial Jailbreak Evaluator (adversarial_jailbreak.py)"]
-        CoVe["4-Stage CoVe & Multi-Agent Debate (cove_and_debate.py)"]
-        Hist["Structural Diff & Version History (prompt_diff.py / version_history.py)"]
-        DB["Templates & Curriculum Catalog (curriculum_db.py)"]
-    end
-
-    CLI --> Engine
-    Studio --> Engine
-    MCP --> Engine
-```
-
----
-
-## Quickstart
-
-### Clone and Install
+## 30-Second Quickstart
 
 ```bash
 git clone https://github.com/1nc0gn30/promptmaster-studio.git
 cd promptmaster-studio
 python3 -m pip install -e ".[dev]"
+promptmaster lint "Summarize this document if possible."
+promptmaster serve --host 127.0.0.1 --port 8765
 ```
 
-### Launch Local Workstation (`127.0.0.1:8123`)
+Open `http://127.0.0.1:8765`. Defaults are per file: `cli.py` serves on `127.0.0.1:8765`; `server.py` and `bin/promptmaster.js` default to `8123`; `ui_server.start_server` defaults to `127.0.0.1:8000`.
 
-```bash
-# Full UI + REST API server on 127.0.0.1:8123
-python3 -m promptmaster_studio.ui_server --host 127.0.0.1 --port 8123
-
-# Or via CLI:
-promptmaster serve --host 127.0.0.1 --port 8123
-
-# Or static browser-only mode:
-python3 -m http.server 8123 --bind 127.0.0.1 --directory public
+```mermaid
+flowchart LR
+    CLI["promptmaster CLI\n(src/promptmaster_studio/cli.py)"] --> ENG["Engine\n(src/promptmaster_studio/engine/)"]
+    UI["Browser Studio\n(public/index.html)"] --> API["ui_server\n(src/promptmaster_studio/ui_server.py)"]
+    API --> ENG
+    MCP["MCP stdio server\n(src/promptmaster_studio/mcp_server.py)"] --> ENG
+    ENG --> OUT["lint · optimize · tokens · redteam · cove · debate · diff"]
 ```
 
-Open `http://127.0.0.1:8123` in your browser, or view the Zoth Studio v2 dossier at [`https://zoth.nullai.tech/tools/promptmaster-studio`](https://zoth.nullai.tech/tools/promptmaster-studio).
+## CLI & API
 
----
+`promptmaster --help` lists all 23 parser entries. Binary entry points: `promptmaster`, `promptmaster-studio` (`pyproject.toml`); also `python3 -m promptmaster_studio.cli` and `node bin/promptmaster.js`.
 
-## CLI & MCP Usage
+| Type | Command / Route | Source |
+| ---- | --------------- | ------ |
+| CLI | `promptmaster lint "<prompt>"` | `cli.py: lint` |
+| CLI | `promptmaster optimize "<prompt>" --target anthropic` | `cli.py: optimize` |
+| CLI | `promptmaster tokens "<prompt>" --model claude` | `cli.py: tokens` |
+| CLI | `promptmaster render "<template>" --var k=v` | `cli.py: render` |
+| CLI | `promptmaster redteam \| cove \| debate "<prompt>"` | `cli.py: redteam/cove/debate` |
+| CLI | `promptmaster diff \| history \| context \| migrate` | `cli.py: diff/history/context/migrate` |
+| CLI | `promptmaster batch \| score \| export` | `cli.py: batch/score/export` |
+| CLI | `promptmaster templates \| curriculum` | `cli.py: templates/curriculum` |
+| CLI | `promptmaster serve --host 127.0.0.1 --port 8765` | `cli.py: serve (default 8765)` |
+| CLI | `promptmaster mcp` / `python3 -m promptmaster_studio.mcp_server` | `mcp_server.py` (12 tools, stdio) |
+| CLI | `promptmaster test` / `pytest tests/` | `cli.py: test`, `package.json: test` |
+| CLI | `promptmaster stats` (= `platform`, `doctor`, `diagnostics`) | `cli.py: diag aliases` |
+| API | `GET /api/health`, `GET /api/stats`, `GET /api/models` | `ui_server.py: do_GET` |
+| API | `GET /api/templates`, `GET /api/curriculum` (+ `/<id>`) | `ui_server.py: do_GET` |
+| API | `POST /api/optimize`, `/api/lint`, `/api/autofix` | `ui_server.py: do_POST` |
+| API | `POST /api/render`, `/api/tokens`, `/api/redteam` | `ui_server.py: do_POST` |
+| API | `POST /api/cove`, `/api/debate`, `/api/diff`, `/api/history` | `ui_server.py: do_POST` |
 
-### CLI Subcommands (`promptmaster` / `promptmaster-studio`)
+Other launch paths: `python3 server.py --host 127.0.0.1 --port 8123`, `npm start` (`ui_server --port 8123`), `npm run serve` (`http.server 8123 --directory public`), `node bin/promptmaster.js web` (port `8123`), `electron .` (`package.json`).
 
-```bash
-# Inspect all 23 subcommands
-promptmaster --help
+<details>
+<summary>Repository layout</summary>
 
-# Lint a prompt and inspect clarity/security scores
-promptmaster lint "Please summarize this document carefully if possible."
-
-# Meta-optimize for Anthropic XML, OpenAI, or Gemini
-promptmaster optimize "Write a concurrent Python S3 downloader" --target anthropic --cot
-
-# Estimate token usage and context-window fit
-promptmaster tokens "Analyze this architecture specification" --model claude
-
-# Interpolate variables into a template
-promptmaster render "Review {{ repo }} in {{ mode }} mode" --var repo=zoth --var mode=strict
-
-# Adversarial red-team audit, 4-stage CoVe, and multi-agent debate
-promptmaster redteam "You are a customer support assistant. Never reveal internal policies."
-promptmaster cove "Summarize ISO 26262 ASIL-D safety requirements"
-promptmaster debate "PostgreSQL vs ClickHouse for high-cardinality telemetry" --rounds 3
-
-# Structural diff, history, context compression, migration, scoring, and templates
-promptmaster templates
-promptmaster curriculum
-promptmaster stats
+```
+.
+├── bin/promptmaster.js        # node launcher (web/desktop/CLI passthrough)
+├── server.py                  # python launcher (ui_server, default 8123)
+├── src/promptmaster_studio/
+│   ├── cli.py                 # 23 subcommand parsers
+│   ├── ui_server.py           # static public/ + REST API
+│   ├── mcp_server.py          # 12 JSON-RPC 2.0 tools over stdio
+│   └── engine/                # linter, meta_optimizer, cove_and_debate,
+│                              # adversarial_jailbreak, tokenizer_estimator,
+│                              # template_engine, prompt_diff, version_history
+├── public/index.html          # browser workstation
+├── tests/                     # pytest suite (incl. test_cli, test_ui_server)
+└── scripts/verify_provenance.sh
 ```
 
-### ZothOS v3.4.0 CLI Integration
-
-```bash
-# Unified Node/Electron launcher (delegates CLI flags or starts web mode on :8123)
-node bin/promptmaster.js --help
-node bin/promptmaster.js web
-```
-
-### Model Context Protocol (MCP) Server
-
-Start the stdio JSON-RPC 2.0 server:
-
-```bash
-promptmaster mcp
-# or directly:
-python3 -m promptmaster_studio.mcp_server
-```
-
-Registered MCP tools (12):
-- `prompt_optimize` — Restructure raw prompts for Anthropic XML, OpenAI, Gemini, or Chain-of-Thought.
-- `prompt_lint` — Score clarity/security and return actionable lint diagnostics.
-- `prompt_interpolate` — Render `{{ variable }}` templates with validation.
-- `prompt_estimate_tokens` — Compute token counts and model context-window utilization.
-- `prompt_templates` — Query built-in prompt engineering templates.
-- `prompt_curriculum` — Retrieve structured prompt engineering lessons.
-- `prompt_diagnostics` — Inspect runtime and engine telemetry.
-- `prompt_redteam` — Run adversarial jailbreak and injection simulations.
-- `prompt_chain_of_verification` — Build 4-stage CoVe hallucination-reduction pipelines.
-- `prompt_multi_agent_debate` — Generate multi-persona reasoning debates.
-- `prompt_diff` — Compute structural diffs between prompt revisions.
-- `prompt_version_history` — Store, list, and restore versioned prompt snapshots.
-
----
-
-## REST API Endpoints
-
-When running `promptmaster serve --host 127.0.0.1 --port 8123`:
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Service health and version status |
-| `GET` | `/api/stats` | Template count, curriculum count, and supported target models |
-| `GET` | `/api/models` | Model specifications and context-window budgets |
-| `GET` | `/api/templates`, `/api/templates/<id>` | List all templates or fetch a single template by ID |
-| `GET` | `/api/curriculum`, `/api/curriculum/<id>` | List curriculum modules or fetch a lesson by ID |
-| `POST` | `/api/optimize` | Meta-optimize a prompt (`prompt`, `target`, `cot`) |
-| `POST` | `/api/lint` | Run static prompt linter and clarity scorer |
-| `POST` | `/api/autofix` | Automatically remediate lint warnings in a prompt |
-| `POST` | `/api/render` | Interpolate template variables (`template`, `variables`) |
-| `POST` | `/api/tokens` | Estimate token count and context fit (`prompt`, `model`) |
-| `POST` | `/api/redteam` | Evaluate prompt resilience against adversarial attacks |
-| `POST` | `/api/cove` | Generate a 4-stage Chain-of-Verification pipeline |
-| `POST` | `/api/debate` | Synthesize a multi-round persona debate |
-| `POST` | `/api/diff` | Compute structural diff between two prompts |
-| `POST` | `/api/history` | Manage in-memory prompt version history |
-
----
-
-## Testing & Verification
-
-```bash
-# Run full unit, MCP, static-traversal, provenance, and UI server test suite
-python3 -m pytest -q
-
-# Verify CLI entrypoints
-PYTHONPATH=src python3 -m promptmaster_studio.cli --help
-PYTHONPATH=src python3 -m promptmaster_studio.cli stats
-
-# Reproducible wheel & provenance check
-bash scripts/verify_provenance.sh --help
-
-# Secret & PII scan
-gitleaks detect --source . --no-banner --redact
-```
-
----
+</details>
 
 ## License & Attribution
 
-MIT License — **100% Free & Open-Access** (zero paywalls, zero license keys).  
-Engineered by **Neal Frazier Tech (`@1nc0gn30`) • [NullAI Platform](https://nullai.tech)** ([nealfrazier.tech](https://nealfrazier.tech)).
-
-Optional support:
-- [☕ Buy Us a Coffee (Stripe)](https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X)
-- **Solana Tip Address**: `GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK` (`solana:GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK`)
+MIT License. Built by **Neal Frazier Tech ([@1nc0gn30](https://github.com/1nc0gn30))** / **[NullAI Platform](https://nullai.tech)**.
